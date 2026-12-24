@@ -53,6 +53,7 @@ export function getEnvMockModule(overrides: EnvMockOverrides = {}) {
     get: jest.fn((_key: string, fallback: any) => fallback),
     getBoolean: jest.fn(() => false),
     getNumber: jest.fn((_key: string, fallback: number) => fallback),
+    getEnum: jest.fn((_key: string, fallback: string) => fallback),
     getPort: jest.fn((_key: string, fallback: number) => fallback),
     getInteger: jest.fn((_key: string, fallback: number) => fallback),
     getPath: jest.fn((_key: string, fallback: string) => fallback),

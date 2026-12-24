@@ -1,5 +1,5 @@
 import type { CatbeeConfig, CatbeeGlobalServerConfig } from '@catbee/utils/types';
-import type { Logger, LoggerLevel } from '@catbee/utils/logger';
+import type { Logger } from '@catbee/utils/logger';
 import { Env } from '@catbee/utils/env';
 import { uuid } from '@catbee/utils/id';
 import { deepClone, deepObjMerge } from '@catbee/utils/object';
@@ -24,7 +24,7 @@ declare global {
 
 /** Default Catbee server configuration loaded from environment variables. */
 export const defaultServerConfig: CatbeeGlobalServerConfig = {
-  port: Env.getNumber('SERVER_PORT', 0) || Env.getNumber('PORT', 3000),
+  port: Env.getPort('SERVER_PORT', 0) || Env.getPort('PORT', 3000),
   host: Env.get('SERVER_HOST', '') || Env.get('HOST', '0.0.0.0'),
   cors: Env.getBoolean('SERVER_CORS_ENABLE', false) ? {} : false,
   helmet: Env.getBoolean('SERVER_HELMET_ENABLE', false) ? {} : false,
@@ -40,7 +40,7 @@ export const defaultServerConfig: CatbeeGlobalServerConfig = {
   rateLimit: {
     enable: Env.getBoolean('SERVER_RATE_LIMIT_ENABLE', false),
     windowMs: Env.getDuration('SERVER_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
-    max: Env.getNumber('SERVER_RATE_LIMIT_MAX', 100),
+    max: Env.getInteger('SERVER_RATE_LIMIT_MAX', 100, { min: 1 }),
     message: Env.get('SERVER_RATE_LIMIT_MESSAGE', 'Too many requests, please try again later.'),
     standardHeaders: Env.getBoolean('SERVER_RATE_LIMIT_STANDARD_HEADERS', true),
     legacyHeaders: Env.getBoolean('SERVER_RATE_LIMIT_LEGACY_HEADERS', false)
@@ -85,7 +85,15 @@ export const defaultServerConfig: CatbeeGlobalServerConfig = {
 /** Default Catbee configuration loaded from environment variables. */
 const defaultCatbeeConfig: CatbeeConfig = {
   logger: {
-    level: Env.get('LOGGER_LEVEL', Env.isDev() || Env.isTest() ? 'debug' : 'info') as LoggerLevel,
+    level: Env.getEnum('LOGGER_LEVEL', Env.isDev() || Env.isTest() ? 'debug' : 'info', [
+      'fatal',
+      'error',
+      'warn',
+      'info',
+      'debug',
+      'trace',
+      'silent'
+    ] as const),
     name: Env.get('LOGGER_NAME', Env.get('npm_package_name', '@catbee/utils')),
     pretty: Env.getBoolean('LOGGER_PRETTY', false),
     colorize: Env.getBoolean('LOGGER_PRETTY_COLORIZE', true),
@@ -94,7 +102,7 @@ const defaultCatbeeConfig: CatbeeConfig = {
     severity: Env.getBoolean('LOGGER_SEVERITY', false)
   },
   cache: {
-    defaultTtl: Env.getNumber('CACHE_DEFAULT_TTL_SECONDS', 3600) * 1000
+    defaultTtl: Env.getInteger('CACHE_DEFAULT_TTL_SECONDS', 3600, { min: 0 }) * 1000
   },
   server: defaultServerConfig
 } as const satisfies CatbeeConfig;

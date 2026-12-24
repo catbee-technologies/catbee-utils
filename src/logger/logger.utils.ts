@@ -16,7 +16,7 @@ export type Logger = PinoLogger;
 /**
  * Logger level for application-wide logging.
  */
-export type LoggerLevel = pino.Level;
+export type LoggerLevel = pino.LevelWithSilent;
 
 /**
  * Logger levels for application-wide logging.

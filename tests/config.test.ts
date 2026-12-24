@@ -12,7 +12,17 @@ describe('config', () => {
     expect(config.logger.level).toBe('debug');
     expect(config.logger.name).toBe('@catbee/utils');
 
-    expect(Env.get).toHaveBeenCalledWith('LOGGER_LEVEL', 'debug');
+    expect(Env.getEnum).toHaveBeenCalledWith('LOGGER_LEVEL', 'debug', [
+      'fatal',
+      'error',
+      'warn',
+      'info',
+      'debug',
+      'trace',
+      'silent'
+    ]);
+    expect(Env.getInteger).toHaveBeenCalledWith('SERVER_RATE_LIMIT_MAX', 100, { min: 1 });
+    expect(Env.getPort).toHaveBeenCalledWith('SERVER_PORT', 0);
     expect(Env.get).toHaveBeenCalledWith('LOGGER_NAME', '@catbee/utils');
     expect(Env.get).toHaveBeenCalledWith('npm_package_name', '@catbee/utils');
   });
@@ -25,7 +35,7 @@ describe('config', () => {
     expect(config.logger.name).toBe('@catbee/utils');
   });
 
-  it('should still return string for level even if invalid', () => {
+  it('should keep the configured logger level as a string', () => {
     const { getCatbeeGlobalConfig } = require('../src/config');
 
     const config = getCatbeeGlobalConfig();
