@@ -1,6 +1,7 @@
 /* eslint-disable n/no-process-env */
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { isIP } from 'node:net';
 import { parseDuration } from '@catbee/utils/date';
 import { isEmail } from '@catbee/utils/validation';
 
@@ -145,11 +146,16 @@ export class Env {
    * @throws {Error} If the variable is not defined.
    */
   static getRequired(key: string): string {
+    Env.requireRawValue(key);
+    return Env.get(key, ''); // Use get to handle variable expansion
+  }
+
+  private static requireRawValue(key: string): string {
     const value = process.env[key];
-    if (value === undefined) {
+    if (value === undefined || value.trim() === '') {
       throw new Error(`Required environment variable '${key}' is missing`);
     }
-    return Env.get(key, ''); // Use get to handle variable expansion
+    return value;
   }
 
   /**
@@ -190,9 +196,12 @@ export class Env {
     if (value === undefined) {
       return defaultValue;
     }
+    if (value.trim() === '') {
+      throw new Error(`Environment variable '${key}' is not a valid number, got: "${value}"`);
+    }
 
     const numberValue = Number(value);
-    if (Number.isNaN(numberValue)) {
+    if (!Number.isFinite(numberValue)) {
       throw new Error(`Environment variable '${key}' is not a valid number, got: "${value}"`);
     }
 
@@ -208,11 +217,7 @@ export class Env {
    * @throws {Error} If the value is missing or not a number.
    */
   static getNumberRequired(key: string): number {
-    const value = process.env[key];
-    if (value === undefined) {
-      throw new Error(`Required environment variable '${key}' is missing`);
-    }
-
+    Env.requireRawValue(key);
     return Env.getNumber(key, 0); // The default is ignored since we know the key exists
   }
 
@@ -250,6 +255,14 @@ export class Env {
   }
 
   /**
+   * Retrieves a required integer environment variable and validates it.
+   */
+  static getIntegerRequired(key: string, options: { min?: number; max?: number } = {}): number {
+    Env.requireRawValue(key);
+    return Env.getInteger(key, 0, options);
+  }
+
+  /**
    * Retrieves an environment variable as a boolean.
    * Accepts `true`, `1`, `yes`, `on` as true; `false`, `0`, `no`, `off` as false.
    *
@@ -272,7 +285,7 @@ export class Env {
       return defaultValue;
     }
 
-    const lowerValue = value.toLowerCase();
+    const lowerValue = value.trim().toLowerCase();
     if (['true', '1', 'yes', 'on'].includes(lowerValue)) {
       this.cache.set(`bool:${key}`, true);
       return true;
@@ -296,10 +309,7 @@ export class Env {
    * @throws {Error} If missing or invalid.
    */
   static getBooleanRequired(key: string): boolean {
-    const value = process.env[key];
-    if (value === undefined) {
-      throw new Error(`Required environment variable '${key}' is missing`);
-    }
+    Env.requireRawValue(key);
     return Env.getBoolean(key);
   }
 
@@ -317,7 +327,7 @@ export class Env {
    * const config = Env.getJSON('CONFIG', { debug: false });
    * // { debug: true, api: { url: "https://api.example.com" }}
    */
-  static getJSON<T extends object = object>(key: string, defaultValue: T): T {
+  static getJSON<T = unknown>(key: string, defaultValue: T): T {
     if (this.cache.has(`json:${key}`)) {
       return this.cache.get(`json:${key}`);
     }
@@ -334,6 +344,14 @@ export class Env {
     } catch (error) {
       throw new Error(`Environment variable '${key}' is not valid JSON: ${(error as Error).message}`);
     }
+  }
+
+  /**
+   * Parses a required stringified JSON environment variable.
+   */
+  static getJSONRequired<T = unknown>(key: string): T {
+    Env.requireRawValue(key);
+    return Env.getJSON<T>(key, undefined as T);
   }
 
   /**
@@ -360,8 +378,8 @@ export class Env {
     splitter = ',',
     transform?: (item: string) => T
   ): T[] {
-    const cacheKey = `array:${key}:${splitter}:${transform ? 'transformed' : 'raw'}`;
-    if (this.cache.has(cacheKey)) {
+    const cacheKey = `array:${key}:${splitter}:raw`;
+    if (!transform && this.cache.has(cacheKey)) {
       return this.cache.get(cacheKey);
     }
 
@@ -377,9 +395,7 @@ export class Env {
 
     if (transform) {
       try {
-        const result = items.map(transform);
-        this.cache.set(cacheKey, result);
-        return result;
+        return items.map(transform);
       } catch (error) {
         throw new Error(`Failed to transform items in '${key}': ${(error as Error).message}`);
       }
@@ -388,6 +404,14 @@ export class Env {
     const result = items as unknown as T[];
     this.cache.set(cacheKey, result);
     return result;
+  }
+
+  /**
+   * Parses a required array environment variable.
+   */
+  static getArrayRequired<T = string>(key: string, splitter = ',', transform?: (item: string) => T): T[] {
+    Env.requireRawValue(key);
+    return Env.getArray<T>(key, [] as T[], splitter, transform);
   }
 
   /**
@@ -414,6 +438,14 @@ export class Env {
   }
 
   /**
+   * Parses a required comma-separated array of numbers.
+   */
+  static getNumberArrayRequired(key: string, splitter = ','): number[] {
+    Env.requireRawValue(key);
+    return Env.getNumberArray(key, [], splitter);
+  }
+
+  /**
    * Retrieves an enum-like environment variable value, validating against allowed values.
    *
    * @typeParam T - The allowed value type (string literal types).
@@ -429,9 +461,14 @@ export class Env {
    * // 'debug' (typed as 'debug' | 'info' | 'warn' | 'error')
    */
   static getEnum<T extends string>(key: string, defaultValue: T, allowedValues: readonly T[]): T {
-    const value = process.env[key];
+    const value = process.env[key]?.trim();
 
     if (!value) {
+      if (!allowedValues.includes(defaultValue)) {
+        throw new Error(
+          `Environment variable '${key}' default must be one of: ${allowedValues.join(', ')}. Received: "${defaultValue}"`
+        );
+      }
       return defaultValue;
     }
 
@@ -442,6 +479,14 @@ export class Env {
     }
 
     return value as T;
+  }
+
+  /**
+   * Retrieves a required enum-like environment variable.
+   */
+  static getEnumRequired<T extends string>(key: string, allowedValues: readonly T[]): T {
+    Env.requireRawValue(key);
+    return Env.getEnum(key, allowedValues[0], allowedValues);
   }
 
   /**
@@ -456,7 +501,7 @@ export class Env {
    * // If NODE_VERSION=16
    * const version = Env.getNumberEnum('NODE_VERSION', 16, [14, 16, 18]);
    */
-  static getNumberEnum(key: string, defaultValue: number, allowedValues: number[]): number {
+  static getNumberEnum(key: string, defaultValue: number, allowedValues: readonly number[]): number {
     const value = Env.getNumber(key, defaultValue);
 
     if (!allowedValues.includes(value)) {
@@ -464,6 +509,14 @@ export class Env {
     }
 
     return value;
+  }
+
+  /**
+   * Retrieves a required numeric enum-like environment variable.
+   */
+  static getNumberEnumRequired(key: string, allowedValues: readonly number[]): number {
+    Env.requireRawValue(key);
+    return Env.getNumberEnum(key, allowedValues[0], [...allowedValues]);
   }
 
   /**
@@ -502,6 +555,14 @@ export class Env {
     return value;
   }
 
+  /**
+   * Retrieves a required URL environment variable and validates it.
+   */
+  static getUrlRequired(key: string, options: UrlOptions = {}): string {
+    Env.requireRawValue(key);
+    return Env.getUrl(key, '', options);
+  }
+
   private static parseUrl(value: string, key: string): URL {
     try {
       return new URL(value);
@@ -522,7 +583,7 @@ export class Env {
   }
 
   private static isIp(hostname: string): boolean {
-    return /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(hostname);
+    return isIP(hostname.replace(/^\[|\]$/g, '')) !== 0;
   }
 
   private static validateHostname(url: URL, key: string, options: UrlOptions): void {
@@ -582,6 +643,14 @@ export class Env {
   }
 
   /**
+   * Retrieves a required email environment variable and validates it.
+   */
+  static getEmailRequired(key: string): string {
+    Env.requireRawValue(key);
+    return Env.getEmail(key, '');
+  }
+
+  /**
    * Retrieves a path environment variable and validates it exists.
    *
    * @param {string} key - The environment variable key.
@@ -636,6 +705,14 @@ export class Env {
   }
 
   /**
+   * Retrieves a required path environment variable and validates it.
+   */
+  static getPathRequired(key: string, options: PathOptions = {}): string {
+    Env.requireRawValue(key);
+    return Env.getPath(key, '', options);
+  }
+
+  /**
    * Retrieves a port environment variable and validates it.
    *
    * @param {string} key - The environment variable key.
@@ -659,6 +736,14 @@ export class Env {
   }
 
   /**
+   * Retrieves a required port environment variable and validates it.
+   */
+  static getPortRequired(key: string): number {
+    Env.requireRawValue(key);
+    return Env.getPort(key, 0);
+  }
+
+  /**
    * Retrieves an ISO date string and converts it to a Date object.
    *
    * @param {string} key - The environment variable key.
@@ -671,17 +756,21 @@ export class Env {
    */
   static getDate(key: string, defaultValue: string | Date = new Date()): Date {
     const value = Env.get(key, defaultValue instanceof Date ? defaultValue.toISOString() : defaultValue);
-
-    if (!value) {
-      return defaultValue instanceof Date ? defaultValue : new Date();
-    }
-
-    const date = new Date(value);
+    const resolvedValue = value || (defaultValue instanceof Date ? defaultValue.toISOString() : defaultValue);
+    const date = new Date(resolvedValue);
     if (Number.isNaN(date.getTime())) {
       throw new Error(`Environment variable '${key}' is not a valid date: "${value}"`);
     }
 
     return date;
+  }
+
+  /**
+   * Retrieves a required ISO date environment variable.
+   */
+  static getDateRequired(key: string): Date {
+    Env.requireRawValue(key);
+    return Env.getDate(key);
   }
 
   /**
@@ -710,6 +799,14 @@ export class Env {
     const ms = parseDuration(raw);
     this.cache.set(cacheKey, ms);
     return ms;
+  }
+
+  /**
+   * Retrieves a required duration environment variable.
+   */
+  static getDurationRequired(key: string): number {
+    Env.requireRawValue(key);
+    return Env.getDuration(key);
   }
 
   /**
@@ -758,6 +855,12 @@ export class Env {
     for (const [k, v] of Object.entries(variables)) {
       if (!Object.hasOwn(process.env, k)) {
         process.env[k] = v;
+        this.cache.delete(k);
+        for (const cacheKey of this.cache.keys()) {
+          if (cacheKey.includes(`:${k}`)) {
+            this.cache.delete(cacheKey);
+          }
+        }
       }
     }
 
@@ -836,23 +939,24 @@ export class Env {
     value: string
   ): { value: string; nextIndex: number } {
     const quote = value[0];
-    if (!value.endsWith(quote) || value.length === 1) {
-      let multilineValue = value.slice(1);
-      let i = currentIndex + 1;
-      while (i < lines.length) {
-        const nextLine = lines[i];
-        if (nextLine.endsWith(quote)) {
-          multilineValue += '\n' + nextLine.slice(0, -1);
-          break;
-        } else {
-          multilineValue += '\n' + nextLine;
-        }
-        i++;
-      }
-      return { value: multilineValue, nextIndex: i };
+    const closingIndex = value.indexOf(quote, 1);
+    if (closingIndex !== -1) {
+      return { value: value.slice(1, closingIndex), nextIndex: currentIndex };
     }
 
-    return { value: value.slice(1, -1), nextIndex: currentIndex };
+    let multilineValue = value.slice(1);
+    let i = currentIndex + 1;
+    while (i < lines.length) {
+      const nextLine = lines[i];
+      const closingQuoteIndex = nextLine.indexOf(quote);
+      if (closingQuoteIndex !== -1) {
+        multilineValue += '\n' + nextLine.slice(0, closingQuoteIndex);
+        break;
+      }
+      multilineValue += '\n' + nextLine;
+      i++;
+    }
+    return { value: multilineValue, nextIndex: i };
   }
 
   private static parseUnquotedMultiline(

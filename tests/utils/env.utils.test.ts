@@ -109,6 +109,10 @@ describe('EnvUtils', () => {
       Env.delete('REQ2');
       expect(() => Env.getRequired('REQ2')).toThrow(`Required environment variable 'REQ2' is missing`);
     });
+    it('throws if the value is empty', () => {
+      Env.set('REQ_EMPTY', '   ');
+      expect(() => Env.getRequired('REQ_EMPTY')).toThrow(`Required environment variable 'REQ_EMPTY' is missing`);
+    });
   });
 
   describe('getWithDefault', () => {
@@ -209,6 +213,11 @@ describe('EnvUtils', () => {
       const defaultDateString = '2023-02-01T00:00:00Z';
       expect(Env.getDate('EMPTY_DATE_STRING', defaultDateString)).toEqual(new Date(defaultDateString));
     });
+    it('uses the default ISO string when the environment value is empty', () => {
+      Env.set('EMPTY_DATE_STRING', '');
+      const defaultDateString = '2023-02-01T00:00:00Z';
+      expect(Env.getDate('EMPTY_DATE_STRING', defaultDateString)).toEqual(new Date(defaultDateString));
+    });
   });
 
   describe('getInteger', () => {
@@ -235,6 +244,12 @@ describe('EnvUtils', () => {
     it('passes validation with constraints', () => {
       Env.set('INT5', '25');
       expect(Env.getInteger('INT5', 10, { min: 10, max: 50 })).toBe(25);
+    });
+    it('provides a required integer getter', () => {
+      Env.set('INT_REQUIRED', '25');
+      expect(Env.getIntegerRequired('INT_REQUIRED', { min: 20, max: 30 })).toBe(25);
+      Env.delete('INT_REQUIRED');
+      expect(() => Env.getIntegerRequired('INT_REQUIRED')).toThrow(/is missing/);
     });
   });
 
@@ -370,6 +385,16 @@ describe('EnvUtils', () => {
     it('throws on invalid value', () => {
       Env.set('EN2', 'wat');
       expect(() => Env.getEnum('EN2', 'c', ['a', 'b'])).toThrow(/must be one of/);
+    });
+    it('throws if the default is not allowed', () => {
+      Env.delete('EN_DEFAULT_INVALID');
+      expect(() => Env.getEnum('EN_DEFAULT_INVALID', 'c', ['a', 'b'])).toThrow(/default must be one of/);
+    });
+    it('provides a required enum getter', () => {
+      Env.set('EN_REQUIRED', 'foo');
+      expect(Env.getEnumRequired('EN_REQUIRED', ['foo', 'bar'])).toBe('foo');
+      Env.delete('EN_REQUIRED');
+      expect(() => Env.getEnumRequired('EN_REQUIRED', ['foo', 'bar'])).toThrow(/is missing/);
     });
   });
 
