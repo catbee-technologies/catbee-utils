@@ -46,8 +46,18 @@ export class TTLCache<K, V> {
     this.ttlMs = options.ttlMs ?? getCatbeeGlobalConfig().cache.defaultTtl;
     this.maxSize = options.maxSize;
 
+    if (!Number.isFinite(this.ttlMs) || this.ttlMs < 0) {
+      throw new RangeError('ttlMs must be a finite non-negative number');
+    }
+    if (this.maxSize !== undefined && (!Number.isSafeInteger(this.maxSize) || this.maxSize <= 0)) {
+      throw new RangeError('maxSize must be a positive safe integer');
+    }
+
     // Setup auto-cleanup if enabled
     const autoCleanupMs = options.autoCleanupMs;
+    if (autoCleanupMs !== undefined && !Number.isFinite(autoCleanupMs)) {
+      throw new RangeError('autoCleanupMs must be finite');
+    }
     if (autoCleanupMs && autoCleanupMs > 0) {
       this.cleanupInterval = setInterval(() => {
         this.cleanup();
@@ -73,6 +83,7 @@ export class TTLCache<K, V> {
    * @param ttlMs - Time-to-live in milliseconds.
    */
   setWithTTL(key: K, value: V, ttlMs: number): void {
+    this.validateTTL(ttlMs);
     const now = Date.now();
     const expiresAt = now + ttlMs;
 
@@ -94,6 +105,10 @@ export class TTLCache<K, V> {
    * @returns The cached value, or undefined if not found or expired.
    */
   get(key: K): V | undefined {
+    return this.getEntry(key)?.value;
+  }
+
+  private getEntry(key: K): CacheEntry<V> | undefined {
     const entry = this.cache.get(key);
     if (!entry) return undefined;
 
@@ -109,7 +124,7 @@ export class TTLCache<K, V> {
     this.cache.delete(key);
     this.cache.set(key, entry);
 
-    return entry.value;
+    return entry;
   }
 
   /**
@@ -124,10 +139,9 @@ export class TTLCache<K, V> {
    * @returns The cached or computed value
    */
   async getOrCompute(key: K, producer: () => Promise<V>, ttlMs?: number): Promise<V> {
-    const cached = this.get(key);
-
-    if (cached !== undefined) {
-      return cached;
+    const cached = this.getEntry(key);
+    if (cached) {
+      return cached.value;
     }
 
     const pending = this.pending.get(key);
@@ -158,7 +172,7 @@ export class TTLCache<K, V> {
    * @returns `true` if key exists and is valid, otherwise `false`.
    */
   has(key: K): boolean {
-    return this.get(key) !== undefined;
+    return this.getEntry(key) !== undefined;
   }
 
   /**
@@ -272,6 +286,8 @@ export class TTLCache<K, V> {
    * @returns true if the key was found and refreshed, false otherwise
    */
   refresh(key: K, ttlMs?: number): boolean {
+    const ttl = ttlMs ?? this.ttlMs;
+    this.validateTTL(ttl);
     const entry = this.cache.get(key);
     if (!entry) return false;
 
@@ -281,7 +297,7 @@ export class TTLCache<K, V> {
       return false;
     }
 
-    entry.expiresAt = now + (ttlMs ?? this.ttlMs);
+    entry.expiresAt = now + ttl;
     entry.lastAccessed = now;
 
     // Move to most recently used.
@@ -348,6 +364,12 @@ export class TTLCache<K, V> {
         break;
       }
       this.cache.delete(next.value);
+    }
+  }
+
+  private validateTTL(ttlMs: number): void {
+    if (!Number.isFinite(ttlMs) || ttlMs < 0) {
+      throw new RangeError('ttlMs must be a finite non-negative number');
     }
   }
 }

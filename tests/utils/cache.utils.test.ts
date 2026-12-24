@@ -47,6 +47,21 @@ describe('TTLCache', () => {
     });
   });
 
+  describe('Option validation', () => {
+    it('rejects invalid TTL and capacity options', () => {
+      expect(() => new TTLCache({ ttlMs: Number.NaN })).toThrow(RangeError);
+      expect(() => new TTLCache({ maxSize: 0 })).toThrow(RangeError);
+      expect(() => new TTLCache({ maxSize: 1.5 })).toThrow(RangeError);
+      expect(() => new TTLCache({ autoCleanupMs: Number.POSITIVE_INFINITY })).toThrow(RangeError);
+    });
+
+    it('rejects invalid entry TTL values', () => {
+      const cache = new TTLCache<string, number>();
+      expect(() => cache.setWithTTL('key', 1, Number.NaN)).toThrow(RangeError);
+      expect(() => cache.refresh('missing', -1)).toThrow(RangeError);
+    });
+  });
+
   describe('TTL Expiration', () => {
     it('should expire entries after TTL', () => {
       const ttl = 1000; // 1 second
@@ -304,6 +319,17 @@ describe('TTLCache', () => {
       expect(res1).toBe(100);
       expect(res2).toBe(100);
       expect(producer).toHaveBeenCalledTimes(1);
+    });
+
+    it('should cache undefined results and report the key as present', async () => {
+      const cache = new TTLCache<string, undefined>({ ttlMs: 1000 });
+      const producer = jest.fn().mockResolvedValue(undefined);
+
+      await expect(cache.getOrCompute('key', producer)).resolves.toBeUndefined();
+      await expect(cache.getOrCompute('key', producer)).resolves.toBeUndefined();
+
+      expect(producer).toHaveBeenCalledTimes(1);
+      expect(cache.has('key')).toBe(true);
     });
 
     it('should remove key from pending if producer rejects allowing subsequent retry', async () => {
