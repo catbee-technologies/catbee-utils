@@ -509,6 +509,13 @@ describe('CryptoUtils', () => {
       expect(random).toBeGreaterThanOrEqual(-10);
       expect(random).toBeLessThanOrEqual(-5);
     });
+
+    it('supports ranges spanning the safe integer domain', () => {
+      const random = secureRandomInt(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+      expect(Number.isSafeInteger(random)).toBe(true);
+      expect(random).toBeGreaterThanOrEqual(-Number.MAX_SAFE_INTEGER);
+      expect(random).toBeLessThanOrEqual(Number.MAX_SAFE_INTEGER);
+    });
   });
 
   describe('hashPassword', () => {

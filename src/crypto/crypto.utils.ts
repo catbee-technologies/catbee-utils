@@ -12,7 +12,7 @@ import {
 } from 'node:crypto';
 import type { CipherGCMTypes } from 'node:crypto';
 import { promisify } from 'node:util';
-import { uuid } from '@catbee/utils/id';
+import { randomInt as secureInteger, uuid } from '@catbee/utils/id';
 
 // Promisified version of pbkdf2 for key derivation
 const pbkdf2Async = promisify(pbkdf2);
@@ -1039,22 +1039,7 @@ export function secureRandomInt(min: number, max: number): number {
     throw new RangeError('min must be less than or equal to max');
   }
 
-  const range = max - min + 1;
-
-  if (!Number.isSafeInteger(range) || range <= 0) {
-    throw new RangeError('Range is too large');
-  }
-
-  const bytesNeeded = Math.ceil(Math.log2(range) / 8);
-  const maxValid = Math.floor(256 ** bytesNeeded / range) * range;
-
-  let randomValue: number;
-  do {
-    const bytes = randomBytes(bytesNeeded);
-    randomValue = bytes.reduce((acc, byte, i) => acc + byte * 256 ** i, 0);
-  } while (randomValue >= maxValid);
-
-  return min + (randomValue % range);
+  return secureInteger(min, max);
 }
 
 /**

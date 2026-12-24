@@ -42,15 +42,40 @@ export function randomHex(byteLength: number = 16): string {
 }
 
 /**
- * Generates a random integer between min (inclusive) and max (inclusive).
+ * Generates a cryptographically secure random integer between min (inclusive) and max (inclusive).
  *
  * @param {number} min - Minimum value.
  * @param {number} max - Maximum value.
  * @returns {number} Random integer in range.
  */
 export function randomInt(min: number, max: number): number {
-  const range = max - min + 1;
-  return Math.floor(Math.random() * range) + min;
+  if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max)) {
+    throw new RangeError('min and max must be safe integers');
+  }
+  if (min > max) {
+    throw new RangeError('min must be less than or equal to max');
+  }
+  if (min === max) {
+    return min;
+  }
+
+  const minBigInt = BigInt(min);
+  const range = BigInt(max) - minBigInt + 1n;
+  const bitLength = (range - 1n).toString(2).length;
+  const byteLength = Math.ceil(bitLength / 8);
+  const bitMask = (1n << BigInt(bitLength)) - 1n;
+
+  let value: bigint;
+  do {
+    const bytes = randomBytes(byteLength);
+    value = 0n;
+    for (const byte of bytes) {
+      value = (value << 8n) | BigInt(byte);
+    }
+    value &= bitMask;
+  } while (value >= range);
+
+  return Number(minBigInt + value);
 }
 
 /**

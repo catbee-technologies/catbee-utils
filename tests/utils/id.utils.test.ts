@@ -52,26 +52,29 @@ describe('IdUtils', () => {
 
   describe('randomInt', () => {
     it('returns a number between min and max inclusive', () => {
-      jest.spyOn(Math, 'random').mockReturnValue(0.4);
-      const n = randomInt(10, 20);
-      expect(n).toBe(14);
-      (Math.random as any).mockRestore();
-    });
-
-    it('returns min if Math.random() is 0', () => {
-      jest.spyOn(Math, 'random').mockReturnValue(0);
-      expect(randomInt(7, 9)).toBe(7);
-      (Math.random as any).mockRestore();
-    });
-
-    it('returns max if Math.random() is just under 1', () => {
-      jest.spyOn(Math, 'random').mockReturnValue(0.99999999);
-      expect(randomInt(1, 4)).toBe(4);
-      (Math.random as any).mockRestore();
+      for (let i = 0; i < 100; i++) {
+        const n = randomInt(10, 20);
+        expect(n).toBeGreaterThanOrEqual(10);
+        expect(n).toBeLessThanOrEqual(20);
+        expect(Number.isInteger(n)).toBe(true);
+      }
     });
 
     it('works when min == max', () => {
       expect(randomInt(5, 5)).toBe(5);
+    });
+
+    it('supports ranges spanning the safe integer domain', () => {
+      const value = randomInt(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+      expect(Number.isSafeInteger(value)).toBe(true);
+      expect(value).toBeGreaterThanOrEqual(-Number.MAX_SAFE_INTEGER);
+      expect(value).toBeLessThanOrEqual(Number.MAX_SAFE_INTEGER);
+    });
+
+    it('rejects invalid ranges', () => {
+      expect(() => randomInt(10, 9)).toThrow(RangeError);
+      expect(() => randomInt(1.5, 4)).toThrow(RangeError);
+      expect(() => randomInt(1, Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
     });
   });
 
