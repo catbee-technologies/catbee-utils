@@ -190,6 +190,12 @@ describe('date.utils', () => {
       expect(parseDate('invalid')).toBeNull();
     });
 
+    it('returns fallback or null for invalid numeric timestamps', () => {
+      const fallback = new Date(2020, 0, 1);
+      expect(parseDate(Number.POSITIVE_INFINITY)).toBeNull();
+      expect(parseDate(Number.NaN, fallback)).toBe(fallback);
+    });
+
     it('parses date-only string as local midnight', () => {
       const date = parseDate('2023-05-15');
       expect(date?.getHours()).toBe(0);

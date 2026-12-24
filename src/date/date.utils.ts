@@ -210,7 +210,10 @@ export function formatRelativeTime(
  * ```
  */
 export function parseDate(input: string | number, fallback?: Date): Date | null {
-  if (typeof input === 'number') return new Date(input);
+  if (typeof input === 'number') {
+    const date = new Date(input);
+    return Number.isNaN(date.getTime()) ? (fallback ?? null) : date;
+  }
 
   if (!/^\d{4}-\d{2}-\d{2}/.test(input)) {
     return fallback ?? null;
