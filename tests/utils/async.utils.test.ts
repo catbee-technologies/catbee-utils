@@ -211,6 +211,11 @@ describe('runInBatches', () => {
     const result = await runInBatches(tasks, 2);
     expect(result).toEqual([1, 2, 3, 4, 5]);
   });
+
+  it('rejects invalid batch limits', async () => {
+    await expect(runInBatches([], 0)).rejects.toThrow(RangeError);
+    await expect(runInBatches([], 1.5)).rejects.toThrow(RangeError);
+  });
 });
 
 describe('singletonAsync', () => {
@@ -256,6 +261,11 @@ describe('settleAll', () => {
 });
 
 describe('createTaskQueue', () => {
+  it('rejects an invalid concurrency limit', () => {
+    expect(() => createTaskQueue(0)).toThrow(RangeError);
+    expect(() => createTaskQueue(1.5)).toThrow(RangeError);
+  });
+
   it('processes tasks concurrently up to the limit', async () => {
     const q = createTaskQueue(2);
     let active = 0,
@@ -334,6 +344,19 @@ describe('memoizeAsync', () => {
     await expect(memo(1)).resolves.toBe(2);
     expect(fn).toHaveBeenCalledTimes(2);
     jest.useRealTimers();
+  });
+
+  it('does not cache results when TTL is zero', async () => {
+    const fn = jest.fn(async (x: number) => x + 1);
+    const memo = memoizeAsync(fn, { ttl: 0 });
+    await expect(memo(1)).resolves.toBe(2);
+    await expect(memo(1)).resolves.toBe(2);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects invalid TTL values', () => {
+    expect(() => memoizeAsync(async () => 1, { ttl: -1 })).toThrow(RangeError);
+    expect(() => memoizeAsync(async () => 1, { ttl: Number.NaN })).toThrow(RangeError);
   });
 
   it('supports custom keyFn', async () => {
@@ -514,6 +537,11 @@ describe('circuitBreaker', () => {
 });
 
 describe('runWithConcurrency', () => {
+  it('rejects invalid concurrency limits', async () => {
+    await expect(runWithConcurrency([], { concurrency: 0 })).rejects.toThrow(RangeError);
+    await expect(runWithConcurrency([async () => 1], { concurrency: 1.5 })).rejects.toThrow(RangeError);
+  });
+
   it('runs tasks with concurrency', async () => {
     const order: number[] = [];
     const tasks = [1, 2, 3, 4, 5].map(n => async () => {

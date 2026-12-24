@@ -190,6 +190,10 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, message = 'Opera
  * @returns {Promise<T[]>} A promise that resolves to an array of resolved values.
  */
 export async function runInBatches<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
+  if (!Number.isSafeInteger(limit) || limit <= 0) {
+    throw new RangeError('limit must be a positive safe integer');
+  }
+
   const results: T[] = [];
   for (let i = 0; i < tasks.length; i += limit) {
     const batch = tasks.slice(i, i + limit);
@@ -256,6 +260,10 @@ export interface TaskQueue {
  *   Enqueue function plus queue controls.
  */
 export function createTaskQueue(limit: number): TaskQueue {
+  if (!Number.isSafeInteger(limit) || limit <= 0) {
+    throw new RangeError('limit must be a positive safe integer');
+  }
+
   const queue: (() => Promise<void>)[] = [];
   let activeCount = 0;
   let paused = false;
@@ -370,6 +378,9 @@ export function memoizeAsync<T, Args extends any[]>(
 ): (...args: Args) => Promise<T> {
   const cache = new Map<string, { value: T; expires: number }>();
   const { ttl } = options;
+  if (ttl !== undefined && (!Number.isFinite(ttl) || ttl < 0)) {
+    throw new RangeError('ttl must be a finite non-negative number');
+  }
 
   const generateKey = (args: Args): string => {
     try {
@@ -391,7 +402,7 @@ export function memoizeAsync<T, Args extends any[]>(
     const result = await fn(...args);
     cache.set(key, {
       value: result,
-      expires: ttl ? Date.now() + ttl : Infinity
+      expires: ttl === undefined ? Infinity : Date.now() + ttl
     });
 
     return result;
@@ -672,6 +683,10 @@ export async function runWithConcurrency<T>(
   } = {}
 ): Promise<T[]> {
   const { concurrency = 3, onProgress, signal } = options;
+  if (!Number.isSafeInteger(concurrency) || concurrency <= 0) {
+    throw new RangeError('concurrency must be a positive safe integer');
+  }
+
   const results: T[] = [];
   const totalTasks = tasks.length;
   let completed = 0;
